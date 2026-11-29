@@ -5,8 +5,20 @@ import { createBackend } from "./services/backend";
 
 export default function App() {
   const api = useMemo(() => createBackend(), []);
-  const [mode, setMode] = useState("todo");
+  const [mode, setMode] = useState(() => {
+    try {
+      return sessionStorage.getItem("dayline.mode") === "chat" ? "chat" : "todo";
+    } catch {
+      return "todo";
+    }
+  });
   const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("dayline.mode", mode);
+    } catch {}
+  }, [mode]);
 
   useEffect(() => {
     const onKey = (e) => {

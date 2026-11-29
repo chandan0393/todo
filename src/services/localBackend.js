@@ -1,8 +1,56 @@
 const TOKEN_KEY = "dayline.token";
+const USER_KEY = "dayline.user";
 const SERVER_URL_KEY = "dayline.server_url";
+const SAVED_CREDENTIALS_KEY = "dayline.saved_credentials";
 
-function token() {
+export function token() {
   return localStorage.getItem(TOKEN_KEY) || "";
+}
+
+export function getCachedUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUser(user) {
+  if (user) {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  } else {
+    localStorage.removeItem(USER_KEY);
+  }
+}
+
+export function getSavedCredentials() {
+  try {
+    const raw = localStorage.getItem(SAVED_CREDENTIALS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCredentials({ email, password, displayName, remember = true }) {
+  if (remember && email) {
+    localStorage.setItem(
+      SAVED_CREDENTIALS_KEY,
+      JSON.stringify({
+        email: email.trim(),
+        password,
+        displayName: (displayName || "").trim(),
+        remember: true,
+      })
+    );
+  } else {
+    localStorage.removeItem(SAVED_CREDENTIALS_KEY);
+  }
+}
+
+export function clearSavedCredentials() {
+  localStorage.removeItem(SAVED_CREDENTIALS_KEY);
 }
 
 export function getServerUrl() {
@@ -32,7 +80,11 @@ async function request(path, options = {}) {
   const fullUrl = `${getApiBase()}${path}`;
   const res = await fetch(fullUrl, { ...options, headers });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Request failed");
+  if (!res.ok) {
+    const err = new Error(data.error || "Request failed");
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -41,16 +93,34 @@ export function createLocalBackend() {
   let socket = null;
 
   async function hydrate() {
-    if (!token()) {
+    const t = token();
+    const cached = getCachedUser();
+
+    if (!t) {
+      setCachedUser(null);
       authCb(null);
       return;
     }
+
+    // Immediately notify subscriber with cached profile so UI opens without delay
+    if (cached) {
+      authCb(cached);
+    }
+
     try {
       const { user } = await request("/api/me");
+      setCachedUser(user);
       authCb(user);
-    } catch {
-      localStorage.removeItem(TOKEN_KEY);
-      authCb(null);
+    } catch (err) {
+      // ONLY clear token and user if server explicitly responded with 401 Unauthorized
+      if (err.status === 401 || err.message === "Unauthorized") {
+        localStorage.removeItem(TOKEN_KEY);
+        setCachedUser(null);
+        authCb(null);
+      } else if (!cached) {
+        authCb(null);
+      }
+      // If network is offline or server restarting, keep session and cached user intact!
     }
   }
 
@@ -66,22 +136,26 @@ export function createLocalBackend() {
     async register(payload) {
       const { token: t, user } = await request("/api/register", { method: "POST", body: payload });
       localStorage.setItem(TOKEN_KEY, t);
+      setCachedUser(user);
       authCb(user);
       return user;
     },
     async login(payload) {
       const { token: t, user } = await request("/api/login", { method: "POST", body: payload });
       localStorage.setItem(TOKEN_KEY, t);
+      setCachedUser(user);
       authCb(user);
       return user;
     },
     async logout() {
       localStorage.removeItem(TOKEN_KEY);
+      setCachedUser(null);
       if (socket) socket.close();
       authCb(null);
     },
     async updateProfile(payload) {
       const { user } = await request("/api/me", { method: "PATCH", body: payload });
+      setCachedUser(user);
       authCb(user);
       return user;
     },

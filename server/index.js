@@ -64,7 +64,7 @@ function publicUser(user, extra = {}) {
 }
 
 function sign(user) {
-  return jwt.sign({ uid: user.id }, JWT_SECRET, { expiresIn: "14d" });
+  return jwt.sign({ uid: user.id }, JWT_SECRET, { expiresIn: "90d" });
 }
 
 function auth(req, res, next) {

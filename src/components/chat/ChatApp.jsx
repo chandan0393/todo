@@ -10,13 +10,14 @@ import {
   setDesktopNotificationEnabled,
   setSoundEnabled,
 } from "../../lib/notifications";
+import { getCachedUser } from "../../services/localBackend";
 import AuthScreen from "./AuthScreen";
 import ImageLightbox from "./ImageLightbox";
 import Sidebar from "./Sidebar";
 import Thread from "./Thread";
 
 export default function ChatApp({ api, dark, setDark }) {
-  const [user, setUser] = useState(undefined);
+  const [user, setUser] = useState(() => getCachedUser() || undefined);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);

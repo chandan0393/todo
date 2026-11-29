@@ -81,3 +81,4 @@ export default function DeleteModal({ isOpen, message, self, onClose, onConfirm 
     </div>
   );
 }
+
