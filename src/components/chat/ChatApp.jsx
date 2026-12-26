@@ -59,9 +59,13 @@ export default function ChatApp({ api, dark, setDark }) {
 
   const refreshLists = useCallback(async () => {
     if (!user) return;
-    const [c, conv] = await Promise.all([api.listContacts(), api.listConversations()]);
-    setContacts(c);
-    setConversations(conv);
+    try {
+      const [c, conv] = await Promise.all([api.listContacts(), api.listConversations()]);
+      setContacts(c);
+      setConversations(conv);
+    } catch (err) {
+      setError(err.message || "Could not load conversations");
+    }
   }, [api, user]);
 
   useEffect(() => {

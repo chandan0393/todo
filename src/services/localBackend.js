@@ -54,7 +54,7 @@ export function clearSavedCredentials() {
 }
 
 export function getServerUrl() {
-  return localStorage.getItem(SERVER_URL_KEY) || "";
+  return localStorage.getItem(SERVER_URL_KEY) || import.meta.env.VITE_SERVER_URL || "";
 }
 
 export function setServerUrl(url) {
@@ -70,6 +70,21 @@ function getApiBase() {
   return custom ? custom.replace(/\/+$/, "") : "";
 }
 
+function resolveMediaUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  if (url.startsWith("/uploads/")) {
+    const base = getApiBase();
+    return base ? `${base}${url}` : url;
+  }
+  return url;
+}
+
+function normalizeMessage(msg) {
+  if (!msg || typeof msg !== "object") return msg;
+  if (!msg.mediaUrl) return msg;
+  return { ...msg, mediaUrl: resolveMediaUrl(msg.mediaUrl) };
+}
+
 async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (token()) headers.Authorization = `Bearer ${token()}`;
@@ -78,10 +93,19 @@ async function request(path, options = {}) {
     options = { ...options, body: JSON.stringify(options.body) };
   }
   const fullUrl = `${getApiBase()}${path}`;
-  const res = await fetch(fullUrl, { ...options, headers });
+  let res;
+  try {
+    res = await fetch(fullUrl, { ...options, headers });
+  } catch {
+    throw new Error("Could not reach the chat server. Please try again in a moment.");
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.error || "Request failed");
+    const fallback =
+      res.status === 404 || res.status === 405
+        ? "Chat server endpoint unavailable. Check the configured backend URL."
+        : `Request failed (HTTP ${res.status})`;
+    const err = new Error(data.error || fallback);
     err.status = res.status;
     throw err;
   }
@@ -167,7 +191,7 @@ export function createLocalBackend() {
     openConversation: (userId) =>
       request("/api/conversations", { method: "POST", body: { userId } }).then((d) => d.conversation),
     listMessages: (id) =>
-      request(`/api/conversations/${id}/messages`).then((d) => d.messages),
+      request(`/api/conversations/${id}/messages`).then((d) => (d.messages || []).map(normalizeMessage)),
     markRead: (id) => request(`/api/conversations/${id}/read`, { method: "POST" }),
     deleteMessage: (id, conversationId, mode = "everyone") => {
       if (socket?.readyState === WebSocket.OPEN && conversationId) {
@@ -196,7 +220,8 @@ export function createLocalBackend() {
     async upload(file) {
       const body = new FormData();
       body.append("file", file);
-      return request("/api/upload", { method: "POST", body });
+      const data = await request("/api/upload", { method: "POST", body });
+      return { ...data, url: resolveMediaUrl(data.url) };
     },
     connectRealtime({ onEvent }) {
       if (socket) socket.close();
@@ -213,7 +238,11 @@ export function createLocalBackend() {
       socket = new WebSocket(`${proto}://${host}/ws?token=${encodeURIComponent(token())}`);
       socket.onmessage = (ev) => {
         try {
-          onEvent(JSON.parse(ev.data));
+          const parsed = JSON.parse(ev.data);
+          if (parsed?.message) {
+            parsed.message = normalizeMessage(parsed.message);
+          }
+          onEvent(parsed);
         } catch {
           /* ignore */
         }

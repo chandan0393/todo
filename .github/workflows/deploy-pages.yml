@@ -35,6 +35,7 @@ jobs:
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_BACKEND: ${{ vars.VITE_BACKEND || 'local' }}
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL || 'https://dayline-api-297114581892.asia-east1.run.app' }}
           VITE_SECRET_KEYWORD: ${{ vars.VITE_SECRET_KEYWORD || 'message' }}
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || '' }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN || '' }}
